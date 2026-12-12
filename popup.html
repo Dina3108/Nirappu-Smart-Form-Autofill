@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nirappu</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-top">
+      <div class="brand">
+        <img src="icons/icon128.png" alt="Nirappu" class="logo" />
+        <div>
+          <h1>Nirappu</h1>
+          <span class="subtitle">Shortcut: <kbd class="shortcut-badge">Alt+Shift+F</kbd></span>
+        </div>
+      </div>
+      <div class="header-top-right">
+        <button id="themeToggleBtn" type="button" class="btn btn-icon" title="Toggle Nightlight (Dark Theme)" aria-label="Toggle Dark Theme">
+          <svg id="moonIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg id="sunIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="fillBtn" class="btn btn-primary">Fill Form</button>
+      </div>
+    </div>
+    <div id="headerSub" class="header-sub">
+      <button id="openTabBtn" type="button" class="btn btn-secondary btn-sm" title="Open in full tab">Full View</button>
+      <button id="captureBtn" type="button" class="btn btn-highlight btn-sm" title="Auto-capture and detect fields from current page">Learn Page</button>
+    </div>
+  </header>
+
+  <div id="statusBar" class="status-bar hidden" role="status"></div>
+
+  <section class="profile-bar">
+    <select id="profileSelect" aria-label="Select profile"></select>
+    <button id="addProfileBtn" class="btn btn-secondary btn-sm" title="Create new profile">+ New</button>
+    <button id="deleteProfileBtn" class="btn btn-danger btn-sm" title="Delete profile">Delete</button>
+  </section>
+
+  <nav class="tab-bar" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="profile">Profile</button>
+    <button type="button" class="tab-btn" data-tab="details">Work &amp; Address</button>
+    <button type="button" class="tab-btn" data-tab="custom">Custom <span id="customCountBadge" class="tab-badge">0</span></button>
+  </nav>
+
+  <form id="profileForm" class="form-container">
+    <div class="top-tools-row">
+      <input id="fieldSearch" type="search" class="field-search" placeholder="Search any field..." aria-label="Search fields" />
+      <button type="button" id="topAddCustomFieldBtn" class="btn btn-highlight btn-xs">+ Add Field</button>
+    </div>
+
+    <div class="tab-panel" data-panel="profile">
+      <div class="field-group">
+        <label for="profileName">Profile Name</label>
+        <input id="profileName" name="name" type="text" placeholder="e.g. Personal, Work" required />
+      </div>
+
+      <div class="section-title">Default &amp; Identity</div>
+      <div class="grid-2">
+        <div class="field-group">
+          <label for="email">Personal Mail ID</label>
+          <input id="email" name="email" type="email" placeholder="personal@gmail.com" />
+        </div>
+        <div class="field-group">
+          <label for="officialEmail">Official Mail ID</label>
+          <input id="officialEmail" name="officialEmail" type="email" placeholder="name@company.com" />
+        </div>
+        <div class="field-group col-span-2">
+          <div class="mail-toggle-row">
+            <span class="mail-toggle-label">Use for generic &ldquo;Mail ID&rdquo;:</span>
+            <div class="segmented" role="radiogroup" aria-label="Default Mail ID">
+              <label class="seg-opt">
+                <input type="radio" name="emailPreference" value="personal" checked />
+                <span>Personal</span>
+              </label>
+              <label class="seg-opt">
+                <input type="radio" name="emailPreference" value="official" />
+                <span>Official</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="field-group col-span-2">
+          <label for="fullName">Full Name</label>
+          <input id="fullName" name="fullName" type="text" placeholder="Jane Doe" />
+        </div>
+        <div class="field-group">
+          <label for="firstName">First Name</label>
+          <input id="firstName" name="firstName" type="text" placeholder="Auto from Full Name" />
+        </div>
+        <div class="field-group">
+          <label for="lastName">Last Name</label>
+          <input id="lastName" name="lastName" type="text" placeholder="Auto from Full Name" />
+        </div>
+        <div class="field-group col-span-2">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" placeholder="+1 555 123 4567" />
+        </div>
+      </div>
+
+      <div class="section-title">Resume (PDF)</div>
+      <div id="resumeBox" class="resume-box">
+        <input id="resumeInput" type="file" accept=".pdf,application/pdf" class="hidden-file" />
+        <div class="resume-row">
+          <button type="button" id="chooseResumeBtn" class="btn btn-secondary btn-sm">Choose PDF</button>
+          <span id="resumeStatus" class="resume-status">No PDF selected</span>
+          <button type="button" id="removeResumeBtn" class="btn btn-danger btn-xs hidden">Remove</button>
+        </div>
+        <p id="resumeHint" class="hint resume-hint">Clicking Choose PDF opens a full tab so this window stays open while picking your file.</p>
+      </div>
+    </div>
+
+    <div class="tab-panel hidden" data-panel="details">
+      <div class="section-title">Work &amp; Links</div>
+      <div class="grid-2">
+        <div class="field-group">
+          <label for="company">Company / Org</label>
+          <input id="company" name="company" type="text" placeholder="Acme Corp" />
+        </div>
+        <div class="field-group">
+          <label for="jobTitle">Job Title</label>
+          <input id="jobTitle" name="jobTitle" type="text" placeholder="Software Engineer" />
+        </div>
+        <div class="field-group col-span-2">
+          <label for="website">Website / Portfolio</label>
+          <input id="website" name="website" type="url" placeholder="https://example.com" />
+        </div>
+        <div class="field-group">
+          <label for="linkedin">LinkedIn</label>
+          <input id="linkedin" name="linkedin" type="url" placeholder="https://linkedin.com/in/..." />
+        </div>
+        <div class="field-group">
+          <label for="github">GitHub</label>
+          <input id="github" name="github" type="url" placeholder="https://github.com/..." />
+        </div>
+      </div>
+
+      <div class="section-title">Address</div>
+      <div class="grid-2">
+        <div class="field-group col-span-2">
+          <label for="address">Street Address</label>
+          <input id="address" name="address" type="text" placeholder="123 Main St" />
+        </div>
+        <div class="field-group">
+          <label for="city">City</label>
+          <input id="city" name="city" type="text" placeholder="San Francisco" />
+        </div>
+        <div class="field-group">
+          <label for="state">State / Province</label>
+          <input id="state" name="state" type="text" placeholder="CA" />
+        </div>
+        <div class="field-group">
+          <label for="zip">ZIP / Postal Code</label>
+          <input id="zip" name="zip" type="text" placeholder="94105" />
+        </div>
+        <div class="field-group">
+          <label for="country">Country</label>
+          <input id="country" name="country" type="text" placeholder="United States" />
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel hidden" data-panel="custom">
+      <div id="customFieldsSection" class="section-header">
+        <span class="section-title">Custom Fields</span>
+        <div class="custom-actions">
+          <button type="button" id="clearEmptyBtn" class="btn btn-secondary btn-xs" title="Remove custom fields with empty values">Clear Empty</button>
+          <button type="button" id="addCustomFieldBtn" class="btn btn-highlight btn-xs">+ Add Field</button>
+        </div>
+      </div>
+      <p class="hint">Match any form label or question. Use <strong>Learn Page</strong> to auto-detect fields.</p>
+      <div id="customFieldsList" class="custom-fields-list"></div>
+    </div>
+
+    <footer class="footer">
+      <button type="submit" class="btn btn-save">Save Profile</button>
+    </footer>
+  </form>
+
+  <script src="popup.js"></script>
+</body>
+</html>
+
