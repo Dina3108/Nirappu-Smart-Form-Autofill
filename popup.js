@@ -37,6 +37,7 @@ const topAddCustomFieldBtn = document.getElementById('topAddCustomFieldBtn');
 const fillBtn = document.getElementById('fillBtn');
 const captureBtn = document.getElementById('captureBtn');
 const openTabBtn = document.getElementById('openTabBtn');
+const openSidePanelBtn = document.getElementById('openSidePanelBtn');
 const headerSub = document.getElementById('headerSub');
 const fieldSearch = document.getElementById('fieldSearch');
 const themeToggleBtn = document.getElementById('themeToggleBtn');
@@ -323,6 +324,9 @@ function readFormIntoProfile(existingId) {
 
 async function persistState() {
   await chrome.storage.local.set({ profiles, activeProfileId });
+  if (window.NirappuDB && typeof indexedDB !== 'undefined') {
+    window.NirappuDB.syncProfilesFromChromeStorage().catch(() => {});
+  }
 }
 
 function saveCurrentForm() {
@@ -531,13 +535,37 @@ fillBtn.addEventListener('click', async () => {
       args: [active]
     });
 
-    const totalFilled = (results || []).reduce(
+    let totalFilled = (results || []).reduce(
       (sum, frame) => sum + ((frame.result && frame.result.filledCount) || 0),
       0
     );
+    const totalManualFiles = (results || []).reduce(
+      (sum, frame) => sum + ((frame.result && frame.result.manualFileCount) || 0),
+      0
+    );
+    const pickerTriggered = (results || []).some(
+      (frame) => frame.result && frame.result.pickerTriggered
+    );
 
-    if (totalFilled > 0) {
+    let pickerAttached = false;
+    if (pickerTriggered) {
+      showStatus('Opening Google Drive Picker & uploading resume...', 'info');
+      const pickerReply = await new Promise((resolve) => {
+        chrome.runtime.sendMessage(
+          { type: 'HANDLE_PICKER_UPLOAD', tabId: tab.id, profile: active },
+          (resp) => resolve(resp || { attached: false })
+        );
+      });
+      pickerAttached = Boolean(pickerReply && pickerReply.attached);
+      if (pickerAttached) totalFilled += 1;
+    }
+
+    if (totalFilled > 0 && totalManualFiles > 0 && !pickerAttached) {
+      showStatus(`Filled ${totalFilled} field${totalFilled === 1 ? '' : 's'}! Finish upload in the Drive Picker if needed.`, 'success');
+    } else if (totalFilled > 0) {
       showStatus(`Filled ${totalFilled} field${totalFilled === 1 ? '' : 's'}!`, 'success');
+    } else if (totalManualFiles > 0) {
+      showStatus('Opened Google Drive Picker — drop or select your resume.', 'info');
     } else {
       showStatus('No matching form fields found on this page.', 'info');
     }
@@ -713,6 +741,18 @@ if (themeToggleBtn) {
     const nextTheme = document.body.classList.contains('dark-theme') ? 'light' : 'dark';
     applyTheme(nextTheme);
     await chrome.storage.local.set({ theme: nextTheme });
+  });
+}
+
+if (openSidePanelBtn) {
+  openSidePanelBtn.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL' }, (res) => {
+      if (res && res.ok) {
+        window.close();
+      } else {
+        chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel.html') });
+      }
+    });
   });
 }
 

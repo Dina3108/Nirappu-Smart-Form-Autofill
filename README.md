@@ -65,3 +65,4 @@
 - `background.js` — Service worker handling the `Alt+Shift+F` keyboard shortcut.
 - `popup.html`, `popup.css`, `popup.js` — Tabbed popup & Full View UI with Quattrocento Sans typography and Nightlight theme.
 - `icons/` & `fonts/` — Extension icons and bundled `Quattrocento Sans` `.woff2` fonts.
+

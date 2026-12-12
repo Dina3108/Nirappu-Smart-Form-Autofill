@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nirappu 2.0 Workspace</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div id="vaultOverlay" class="vault-overlay hidden">
+    <div class="vault-card">
+      <img src="icons/icon128.png" alt="Nirappu" class="logo-sm" />
+      <h2>Nirappu Vault Locked</h2>
+      <p class="hint">Enter your master password to unlock profiles and documents.</p>
+      <input id="unlockPasswordInput" type="password" placeholder="Master password" />
+      <button id="unlockBtn" class="btn btn-primary full-w">Unlock</button>
+      <p id="unlockError" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <header class="sp-header">
+    <div class="brand">
+      <img src="icons/icon128.png" alt="Nirappu" class="logo" />
+      <div>
+        <h1>Nirappu <span class="ver-pill">2.0</span></h1>
+        <span class="subtitle">Local-First Application Assistant</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="spThemeBtn" type="button" class="btn btn-icon" title="Toggle Nightlight">
+        <svg id="spMoon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg id="spSun" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      </button>
+      <button id="spLockBtn" type="button" class="btn btn-secondary btn-xs hidden" title="Lock Vault">Lock</button>
+    </div>
+  </header>
+
+  <div id="spStatus" class="status-bar hidden" role="status"></div>
+
+  <nav class="sp-tabs" role="tablist">
+    <button type="button" class="sp-tab active" data-tab="preview">Preview</button>
+    <button type="button" class="sp-tab" data-tab="docs">Docs</button>
+    <button type="button" class="sp-tab" data-tab="tracker">Tracker</button>
+    <button type="button" class="sp-tab" data-tab="rules">Rules</button>
+    <button type="button" class="sp-tab" data-tab="vault">Vault</button>
+  </nav>
+
+  <main class="sp-main">
+    <!-- 1. SMART FORM PREVIEW -->
+    <section class="sp-panel" data-panel="preview">
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <div class="card-title">Smart Form Preview</div>
+            <div class="hint" id="previewSiteLabel">Analyze the active tab before filling</div>
+          </div>
+          <button id="analyzeBtn" class="btn btn-highlight btn-sm">Analyze Form</button>
+        </div>
+
+        <div id="previewSummary" class="summary-grid hidden">
+          <div class="stat-box"><span id="statMatched" class="stat-num">0/0</span><span class="stat-lbl">Matched</span></div>
+          <div class="stat-box"><span id="statReview" class="stat-num">0</span><span class="stat-lbl">Review</span></div>
+          <div class="stat-box"><span id="statCategory" class="stat-num-sm">General</span><span class="stat-lbl">Category</span></div>
+        </div>
+
+        <div id="previewFieldsList" class="preview-list"></div>
+
+        <div id="previewActions" class="row-gap hidden">
+          <label class="inline-check"><input id="learnCorrectionsChk" type="checkbox" checked /> Learn edited mappings for this site</label>
+          <button id="fillApprovedBtn" class="btn btn-primary full-w">Fill Approved Fields</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Log Application (Manual Confirmation)</div>
+        <p class="hint">Nirappu never assumes submission—confirm after you submit.</p>
+        <div class="stack-sm">
+          <input id="appOrgInput" type="text" placeholder="Company / Organization" />
+          <input id="appRoleInput" type="text" placeholder="Position / Role" />
+          <div class="row-gap-h">
+            <select id="appStatusSelect">
+              <option value="Draft">Draft</option>
+              <option value="Applied" selected>Applied</option>
+              <option value="Interview">Interview</option>
+            </select>
+            <button id="logAppBtn" class="btn btn-primary btn-sm">Save to Tracker</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. DOCUMENT INTELLIGENCE -->
+    <section class="sp-panel hidden" data-panel="docs">
+      <div class="card">
+        <div class="card-title">Upload Resume or Certificate</div>
+        <div class="stack-sm">
+          <input id="docFileInput" type="file" accept=".pdf,.doc,.docx,application/pdf" />
+          <div class="row-gap-h">
+            <select id="docCategorySelect">
+              <option value="software_development">Software Development</option>
+              <option value="data_science">Data / AI</option>
+              <option value="general">General Resume</option>
+              <option value="certificate">Certificate / ID</option>
+            </select>
+            <button id="uploadDocBtn" class="btn btn-primary btn-sm">Add Document</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <div class="card-title">Stored Documents (IndexedDB)</div>
+          <span id="docCountBadge" class="pill">0</span>
+        </div>
+        <div id="docsList" class="stack-sm"></div>
+      </div>
+    </section>
+
+    <!-- 3. APPLICATION TRACKER & ANALYTICS -->
+    <section class="sp-panel hidden" data-panel="tracker">
+      <div class="analytics-grid">
+        <div class="stat-box"><span id="anTotal" class="stat-num">0</span><span class="stat-lbl">Total</span></div>
+        <div class="stat-box"><span id="anApplied" class="stat-num">0</span><span class="stat-lbl">Applied</span></div>
+        <div class="stat-box"><span id="anInterviews" class="stat-num">0</span><span class="stat-lbl">Interviews</span></div>
+        <div class="stat-box"><span id="anRate" class="stat-num">0%</span><span class="stat-lbl">Interview Rate</span></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <input id="appSearchInput" type="search" placeholder="Search company or role..." class="flex-1" />
+          <div class="segmented-sm">
+            <button type="button" id="viewListBtn" class="seg-btn active">List</button>
+            <button type="button" id="viewKanbanBtn" class="seg-btn">Kanban</button>
+          </div>
+        </div>
+        <div id="trackerContainer" class="tracker-container"></div>
+      </div>
+    </section>
+
+    <!-- 4. WEBSITE RULES, COMPLETENESS & REUSABLE ANSWERS -->
+    <section class="sp-panel hidden" data-panel="rules">
+      <div class="card">
+        <div class="row-between">
+          <div class="card-title">Profile Health &amp; Actions</div>
+          <span id="completenessBadge" class="pill">0%</span>
+        </div>
+        <div class="progress-track"><div id="completenessBar" class="progress-fill" style="width: 0%"></div></div>
+        <div class="row-gap-h">
+          <button id="duplicateProfileBtn" class="btn btn-secondary btn-sm flex-1">Duplicate Active Profile</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Website-Specific Profile Rules</div>
+        <p class="hint">Automatically pick a profile when filling on a domain.</p>
+        <div class="stack-sm">
+          <div class="row-gap-h">
+            <input id="ruleDomainInput" type="text" placeholder="e.g. linkedin.com" class="flex-1" />
+            <button id="useCurrentDomainBtn" type="button" class="btn btn-secondary btn-xs">Current</button>
+          </div>
+          <div class="row-gap-h">
+            <select id="ruleProfileSelect" class="flex-1"></select>
+            <button id="addRuleBtn" type="button" class="btn btn-primary btn-sm">Add Rule</button>
+          </div>
+        </div>
+        <div id="rulesList" class="stack-sm mt-8"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Reusable Answers</div>
+        <p class="hint">Save career objectives, project descriptions, or intros.</p>
+        <div class="stack-sm">
+          <input id="answerTitleInput" type="text" placeholder="Title (e.g. Career Objective)" />
+          <textarea id="answerBodyInput" rows="3" placeholder="Write your reusable answer..."></textarea>
+          <button id="saveAnswerBtn" type="button" class="btn btn-highlight btn-sm">Save Answer</button>
+        </div>
+        <div id="answersList" class="stack-sm mt-8"></div>
+      </div>
+    </section>
+
+    <!-- 5. VAULT, BACKUP & OPTIONAL CLOUD SYNC -->
+    <section class="sp-panel hidden" data-panel="vault">
+      <div class="card">
+        <div class="card-title">Master Password Vault (AES-GCM)</div>
+        <p class="hint">Never stores your password or raw key in chrome.storage.local.</p>
+        <div class="stack-sm">
+          <input id="vaultPassInput" type="password" placeholder="Enter master password (min 6 chars)" />
+          <div class="row-gap-h">
+            <button id="enableVaultBtn" class="btn btn-primary btn-sm flex-1">Set / Update Lock</button>
+            <button id="disableVaultBtn" class="btn btn-danger btn-sm">Remove Lock</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Encrypted Backup &amp; Restore</div>
+        <div class="stack-sm">
+          <input id="backupPassInput" type="password" placeholder="Backup encryption password (optional)" />
+          <div class="row-gap-h">
+            <button id="exportBackupBtn" class="btn btn-highlight btn-sm flex-1">Export Backup</button>
+            <button id="importBackupBtn" class="btn btn-secondary btn-sm flex-1">Import Backup</button>
+          </div>
+          <input id="importFileInput" type="file" accept=".json" class="hidden" />
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Optional Cloud Sync (Supabase)</div>
+        <p class="hint">Opt-in only. Works 100% offline without any backend.</p>
+        <div class="stack-sm">
+          <input id="supaUrlInput" type="url" placeholder="https://your-project.supabase.co" />
+          <input id="supaKeyInput" type="password" placeholder="Supabase Anon Key" />
+          <button id="saveSyncCfgBtn" class="btn btn-secondary btn-sm">Save Sync Config</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Danger Zone</div>
+        <button id="clearAllDataBtn" class="btn btn-danger btn-sm full-w">Clear All Stored Data</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="src/storage/db.js"></script>
+  <script src="src/security/crypto.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
+

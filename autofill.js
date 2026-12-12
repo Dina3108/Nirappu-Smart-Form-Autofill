@@ -254,7 +254,44 @@
     };
   }
 
-  function matchFieldValue(signals, profile) {
+  function querySelectorAllDeep(rootNode, selector) {
+    const results = [];
+    if (!rootNode || typeof rootNode.querySelectorAll !== 'function') return results;
+    results.push(...rootNode.querySelectorAll(selector));
+    const allEls = rootNode.querySelectorAll('*');
+    for (const el of allEls) {
+      if (el && el.shadowRoot) {
+        results.push(...querySelectorAllDeep(el.shadowRoot, selector));
+      }
+    }
+    return results;
+  }
+
+  function isLegalOrConsent(text) {
+    return /\b(terms|conditions|privacy\s*policy|consent|declare|declaration|certify|acknowledge|i\s*agree|accept\s*all|gdpr|legal)\b/i.test(text || '');
+  }
+
+  function fuzzyTokenScore(a, b) {
+    const clean = (s) => (s || '').toLowerCase().replace(/[*_:()[\]]+/g, ' ').trim();
+    const ta = new Set(clean(a).split(/\s+/).filter((w) => w.length > 2));
+    const tb = new Set(clean(b).split(/\s+/).filter((w) => w.length > 2));
+    if (!ta.size || !tb.size) return 0;
+    let overlap = 0;
+    for (const t of ta) {
+      if (tb.has(t)) overlap += 1;
+    }
+    return Math.round((overlap / Math.max(ta.size, tb.size)) * 100);
+  }
+
+  function matchFieldWithConfidence(signals, profile) {
+    // 0. Learned domain-specific mapping (Form Learning)
+    if (profile && profile._learnedMappings && signals.combined) {
+      const labelClean = cleanFieldPattern(signals.labelText || signals.placeholder || signals.name || '').toLowerCase();
+      if (labelClean && profile._learnedMappings[labelClean]) {
+        return { key: `learned:${labelClean}`, value: String(profile._learnedMappings[labelClean]), confidence: 99, source: 'learned' };
+      }
+    }
+
     // 1. User-defined custom text fields take highest priority
     if (Array.isArray(profile.customFields)) {
       const haystack = signals.combined.toLowerCase();
@@ -263,7 +300,7 @@
         const pattern = ((item && item.pattern) || '').trim().toLowerCase();
         const value = item && item.value;
         if (pattern && value !== undefined && value !== '' && haystack.includes(pattern)) {
-          return { key: `custom:${pattern}`, value: String(value) };
+          return { key: `custom:${pattern}`, value: String(value), confidence: 97, source: 'custom' };
         }
       }
     }
@@ -274,7 +311,7 @@
       for (const token of tokens) {
         const mappedKey = AUTOCOMPLETE_MAP[token];
         if (mappedKey && profile[mappedKey]) {
-          return { key: mappedKey, value: String(profile[mappedKey]) };
+          return { key: mappedKey, value: String(profile[mappedKey]), confidence: 98, source: 'autocomplete' };
         }
       }
     }
@@ -285,38 +322,111 @@
       for (const rule of FIELD_RULES.slice(0, 2)) {
         const val = profile[rule.key];
         if (val && rule.patterns.some((re) => re.test(text))) {
-          return { key: rule.key, value: String(val) };
+          return { key: rule.key, value: String(val), confidence: 96, source: 'rule' };
         }
       }
     }
 
     // 4. Explicit HTML input type
     if (signals.type === 'email' && profile.defaultEmail) {
-      return { key: 'defaultEmail', value: String(profile.defaultEmail) };
+      return { key: 'defaultEmail', value: String(profile.defaultEmail), confidence: 94, source: 'type' };
     }
     if (signals.type === 'tel' && profile.phone) {
-      return { key: 'phone', value: String(profile.phone) };
+      return { key: 'phone', value: String(profile.phone), confidence: 94, source: 'type' };
     }
 
     // 5. Pattern matching against label, placeholder, name, id
-    if (!text) return null;
-
-    for (const rule of FIELD_RULES) {
-      const val = profile[rule.key];
-      if (!val) continue;
-      if (rule.exclude && rule.exclude.some((re) => re.test(text))) {
-        continue;
-      }
-      if (rule.patterns.some((re) => re.test(text))) {
-        return { key: rule.key, value: String(val) };
+    if (text) {
+      for (const rule of FIELD_RULES) {
+        const val = profile[rule.key];
+        if (!val) continue;
+        if (rule.exclude && rule.exclude.some((re) => re.test(text))) {
+          continue;
+        }
+        if (rule.patterns.some((re) => re.test(text))) {
+          return { key: rule.key, value: String(val), confidence: 91, source: 'rule' };
+        }
       }
     }
 
     if (signals.type === 'url' && profile.website) {
-      return { key: 'website', value: String(profile.website) };
+      return { key: 'website', value: String(profile.website), confidence: 86, source: 'type' };
+    }
+
+  const SEMANTIC_CLUSTERS = [
+    ['college', 'university', 'institution', 'institute', 'school', 'campus', 'alma mater'],
+    ['cgpa', 'gpa', 'percentage', 'marks', 'grade'],
+    ['graduation', 'passout', 'passing year', 'batch', 'completion year'],
+    ['roll no', 'roll number', 'register number', 'registration number', 'reg no', 'student id', 'usn', 'prn'],
+    ['department', 'branch', 'major', 'stream', 'specialization', 'course', 'degree'],
+    ['experience', 'yoe', 'years of experience', 'work experience'],
+    ['ctc', 'salary', 'compensation', 'package'],
+    ['location', 'hometown', 'residing'],
+    ['resume link', 'cv link', 'resume url', 'cv url', 'drive link'],
+    ['skills', 'tech stack', 'technologies', 'programming languages'],
+    ['notice period', 'availability', 'joining'],
+    ['section', 'division', 'class'],
+    ['year of study', 'current year', 'academic year', 'semester']
+  ];
+
+  function semanticCustomFieldMatch(labelText, customFields) {
+    if (!Array.isArray(customFields) || !labelText) return null;
+    const normLabel = labelText.toLowerCase();
+
+    // Prevent "expected" vs "current" cross-matching
+    const labelHasCurrent = /\bcurrent\b/.test(normLabel);
+    const labelHasExpected = /\bexpected\b/.test(normLabel);
+
+    for (const cluster of SEMANTIC_CLUSTERS) {
+      const labelInCluster = cluster.some((term) => normLabel.includes(term));
+      if (!labelInCluster) continue;
+
+      for (const item of customFields) {
+        if (!item || item.kind === 'file' || !item.pattern || !item.value) continue;
+        const normPat = item.pattern.toLowerCase();
+        if (labelHasCurrent && /\bexpected\b/.test(normPat)) continue;
+        if (labelHasExpected && /\bcurrent\b/.test(normPat)) continue;
+
+        if (cluster.some((term) => normPat.includes(term))) {
+          return {
+            key: `custom:${item.pattern}`,
+            value: String(item.value),
+            confidence: 88,
+            source: 'semantic'
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+    // 6. Semantic synonym-cluster matching against custom fields
+    if (text) {
+      const semantic = semanticCustomFieldMatch(signals.labelText || text, profile.customFields);
+      if (semantic) return semantic;
+    }
+
+    // 7. Fuzzy token matching against custom fields (Review threshold: 70-84%)
+    if (Array.isArray(profile.customFields) && text) {
+      let best = null;
+      let bestScore = 0;
+      for (const item of profile.customFields) {
+        if (!item || item.kind === 'file' || !item.pattern || !item.value) continue;
+        const score = fuzzyTokenScore(signals.labelText || text, item.pattern);
+        if (score >= 70 && score > bestScore) {
+          bestScore = score;
+          best = { key: `custom:${item.pattern}`, value: String(item.value), confidence: Math.min(84, score), source: 'fuzzy' };
+        }
+      }
+      if (best) return best;
     }
 
     return null;
+  }
+
+  function matchFieldValue(signals, profile) {
+    const res = matchFieldWithConfidence(signals, profile);
+    return res ? { key: res.key, value: res.value } : null;
   }
 
   function setNativeValue(el, value) {
@@ -583,6 +693,7 @@
     for (const group of groups.values()) {
       const sample = group[0];
       const question = getGroupQuestionText(sample, doc) || getLabelText(sample);
+      if (isLegalOrConsent(question)) continue;
       const name = sample.name || '';
       const matched = matchFieldValue(
         { labelText: question, placeholder: '', name, id: '', autocomplete: '', type: 'checkbox', combined: `${question} ${name}`.trim() },
@@ -671,7 +782,7 @@
       if (checkboxes.length === 0) continue;
 
       const question = getGroupQuestionText(container, doc);
-      if (!question) continue;
+      if (!question || isLegalOrConsent(question)) continue;
 
       const matched = matchFieldValue(
         { labelText: question, placeholder: '', name: '', id: '', autocomplete: '', type: 'checkbox', combined: question },
@@ -700,10 +811,155 @@
     return { count, keys };
   }
 
-  function fillDocument(doc, rawProfile) {
+  function classifyFormCategory(labels) {
+    const text = (labels || []).join(' ').toLowerCase();
+    if (/\b(resume|cv|ctc|salary|experience|internship|linkedin|github|portfolio|expected|notice)\b/.test(text)) {
+      return 'Job / Internship';
+    }
+    if (/\b(college|university|roll|cgpa|gpa|semester|department|branch|graduation|student)\b/.test(text)) {
+      return 'Education / University';
+    }
+    if (/\b(event|ticket|rsvp|t-shirt|dietary|workshop|attend|session)\b/.test(text)) {
+      return 'Event / Registration';
+    }
+    return 'General';
+  }
+
+  function analyzeDocument(doc, rawProfile) {
     const profile = normalizeProfile(rawProfile);
-    const elements = Array.from(doc.querySelectorAll('input, textarea, select'));
+    const elements = querySelectorAllDeep(doc, 'input, textarea, select');
+    const fields = [];
+    const labels = [];
+
+    for (const el of elements) {
+      const type = (el.getAttribute('type') || '').toLowerCase();
+      if (el.tagName === 'INPUT' && (SKIP_TYPES.has(type) || type === 'radio' || type === 'checkbox')) continue;
+      if (type !== 'file' && !isElementVisible(el)) continue;
+
+      const signals = getFieldSignals(el);
+      const rawLabel = signals.labelText || signals.placeholder || signals.name || signals.id || `Field ${fields.length + 1}`;
+      const label = cleanFieldPattern(rawLabel) || rawLabel;
+      labels.push(label);
+
+      if (type === 'file') {
+        const customFile = matchCustomFileField(el, profile, signals);
+        const hasResume = Boolean(profile.resume && profile.resume.dataBase64 && isResumeFileInput(el, signals));
+        const fileMatch = customFile ? customFile.file.name : (hasResume ? profile.resume.name : '');
+        fields.push({
+          label,
+          fieldType: 'file',
+          matchedKey: customFile ? `custom:${customFile.pattern}` : (hasResume ? 'resume' : null),
+          value: fileMatch,
+          confidence: fileMatch ? 95 : 0,
+          status: fileMatch ? 'matched' : 'missing'
+        });
+        continue;
+      }
+
+      const matched = matchFieldWithConfidence(signals, profile);
+      const confidence = matched ? matched.confidence : 0;
+      const status = !matched ? 'missing' : (confidence >= 90 ? 'matched' : 'review');
+      fields.push({
+        label,
+        fieldType: el.tagName === 'SELECT' ? 'select' : type || 'text',
+        matchedKey: matched ? matched.key : null,
+        value: matched ? matched.value : '',
+        confidence,
+        status
+      });
+    }
+
+    const matchedCount = fields.filter((f) => f.status === 'matched').length;
+    const reviewCount = fields.filter((f) => f.status === 'review').length;
+    const missingCount = fields.filter((f) => f.status === 'missing').length;
+
+    return {
+      formCategory: classifyFormCategory(labels),
+      totalFields: fields.length,
+      matchedCount,
+      reviewCount,
+      missingCount,
+      fields
+    };
+  }
+
+  function triggerRealClick(el) {
+    const win = el.ownerDocument && el.ownerDocument.defaultView;
+    const MouseEvt = (win && win.MouseEvent) || (typeof MouseEvent !== 'undefined' ? MouseEvent : null);
+    if (MouseEvt) {
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+        el.dispatchEvent(new MouseEvt(type, { bubbles: true, cancelable: true, view: win || undefined }));
+      }
+    } else if (typeof el.click === 'function') {
+      el.click();
+    }
+  }
+
+  function fillDocument(doc, rawProfile, approvedOverrides) {
+    const profile = normalizeProfile(rawProfile);
+    const href = (doc.location && doc.location.href) || '';
+
+    // Inside Google Drive Picker iframe: attach resume PDF to its file input or dropzone
+    if (href.includes('/picker') || href.includes('picker')) {
+      const resumeName = profile.resume && profile.resume.name;
+      if (resumeName && doc.body && doc.body.textContent && doc.body.textContent.includes(resumeName)) {
+        return { filledCount: 1, verifiedCount: 1, filledKeys: ['resume'], manualFileCount: 0, pickerAttached: true };
+      }
+
+      const pickerFiles = querySelectorAllDeep(doc, 'input[type="file"]');
+      if (pickerFiles.length > 0 && profile.resume && profile.resume.dataBase64) {
+        const targetInput = pickerFiles[0];
+        if (attachFileToInput(targetInput, profile.resume)) {
+          dispatchEvents(targetInput);
+          return { filledCount: 1, verifiedCount: 1, filledKeys: ['resume'], manualFileCount: 0, pickerAttached: true };
+        }
+      }
+
+      // Google Drive Picker Upload tab also accepts drag-and-drop onto the dropzone;
+      // keep polling until input[type="file"] mounts or upload filename appears.
+      if (profile.resume && profile.resume.dataBase64) {
+        const allNodes = querySelectorAllDeep(doc, 'div, button, [role="button"]');
+        const browseBtn = allNodes.find((el) => /^browse$/i.test(cleanText(el.textContent || '')));
+        if (browseBtn) {
+          const dropTarget =
+            (browseBtn.closest && browseBtn.closest('[role="tabpanel"], .picker-upload-dropzone')) ||
+            browseBtn.parentElement ||
+            doc.body;
+          const win = doc.defaultView;
+          const DataTransferCtor = (win && win.DataTransfer) || (typeof DataTransfer !== 'undefined' ? DataTransfer : null);
+          const FileCtor = (win && win.File) || (typeof File !== 'undefined' ? File : null);
+          const DragEventCtor = (win && win.DragEvent) || (typeof DragEvent !== 'undefined' ? DragEvent : null);
+          if (DataTransferCtor && FileCtor && DragEventCtor && dropTarget) {
+            const bytes = base64ToUint8Array(profile.resume.dataBase64);
+            const file = new FileCtor([bytes], profile.resume.name || 'resume.pdf', {
+              type: profile.resume.type || 'application/pdf'
+            });
+            const dt = new DataTransferCtor();
+            dt.items.add(file);
+            for (const target of [dropTarget, doc.body].filter(Boolean)) {
+              for (const evType of ['dragenter', 'dragover', 'drop']) {
+                target.dispatchEvent(new DragEventCtor(evType, { bubbles: true, cancelable: true, dataTransfer: dt }));
+              }
+            }
+            return { filledCount: 0, verifiedCount: 0, filledKeys: [], manualFileCount: 0, pickerStillLoading: true };
+          }
+        }
+      }
+
+      const tabs = querySelectorAllDeep(doc, '[role="tab"], button, [role="button"]');
+      for (const t of tabs) {
+        const txt = cleanText(t.textContent || t.getAttribute('aria-label') || '');
+        if (/^upload$/i.test(txt) && t.getAttribute('aria-selected') !== 'true') {
+          triggerRealClick(t);
+          return { filledCount: 0, verifiedCount: 0, filledKeys: [], manualFileCount: 0, pickerTabClicked: true };
+        }
+      }
+      return { filledCount: 0, verifiedCount: 0, filledKeys: [], manualFileCount: 0, pickerStillLoading: true };
+    }
+
+    const elements = querySelectorAllDeep(doc, 'input, textarea, select');
     let filledCount = 0;
+    let verifiedCount = 0;
     const filledKeys = [];
 
     for (const el of elements) {
@@ -719,6 +975,7 @@
           dispatchEvents(el);
           highlightField(el.parentElement || el);
           filledCount += 1;
+          verifiedCount += 1;
           filledKeys.push(fileKey);
         }
         continue;
@@ -726,14 +983,25 @@
 
       if (!isElementVisible(el)) continue;
 
-      const matched = matchFieldValue(signals, profile);
+      const cleanLbl = cleanFieldPattern(signals.labelText || signals.placeholder || signals.name || signals.id || '').toLowerCase();
+      let matched = null;
+      if (approvedOverrides && cleanLbl && Object.prototype.hasOwnProperty.call(approvedOverrides, cleanLbl)) {
+        const overrideVal = approvedOverrides[cleanLbl];
+        if (overrideVal !== '' && overrideVal !== null && overrideVal !== undefined) {
+          matched = { key: `approved:${cleanLbl}`, value: String(overrideVal) };
+        }
+      } else {
+        matched = matchFieldValue(signals, profile);
+      }
       if (!matched) continue;
 
       if (el.tagName === 'SELECT') {
         const ok = setSelectValue(el, matched.value);
         if (!ok) continue;
+        verifiedCount += 1;
       } else {
         setNativeValue(el, matched.value);
+        if (el.value === matched.value) verifiedCount += 1;
       }
 
       dispatchEvents(el);
@@ -747,9 +1015,31 @@
     const ariaRes = fillAriaOptionGroups(doc, profile);
 
     filledCount += radioRes.count + checkboxRes.count + ariaRes.count;
+    verifiedCount += radioRes.count + checkboxRes.count + ariaRes.count;
     filledKeys.push(...radioRes.keys, ...checkboxRes.keys, ...ariaRes.keys);
 
-    return { filledCount, filledKeys };
+    // Detect Google Forms "Add File" buttons and open Drive Picker when a Resume PDF is saved
+    let manualFileCount = 0;
+    let pickerTriggered = false;
+    const pickerAlreadyOpen = Boolean(doc.querySelector && doc.querySelector('iframe[src*="picker"]'));
+    const buttons = querySelectorAllDeep(doc, '[role="button"], button');
+    for (const btn of buttons) {
+      const txt = cleanText(btn.textContent || btn.getAttribute('aria-label') || '').toLowerCase();
+      if (txt === 'add file' || txt.includes('add file')) {
+        if (!pickerAlreadyOpen && !pickerTriggered && profile.resume && profile.resume.dataBase64) {
+          triggerRealClick(btn);
+          pickerTriggered = true;
+        }
+        if (btn.style) {
+          const prev = btn.style.outline;
+          btn.style.outline = '2px solid #eab308';
+          setTimeout(() => { btn.style.outline = prev; }, 2500);
+        }
+        manualFileCount += 1;
+      }
+    }
+
+    return { filledCount, verifiedCount, filledKeys, manualFileCount, pickerTriggered };
   }
 
   function cleanFieldPattern(raw) {
@@ -837,7 +1127,7 @@
     }
 
     // 1. Standard inputs, textareas, selects
-    const elements = Array.from(doc.querySelectorAll('input, textarea, select'));
+    const elements = querySelectorAllDeep(doc, 'input, textarea, select');
     for (const el of elements) {
       const type = (el.getAttribute('type') || '').toLowerCase();
       if (el.tagName === 'INPUT' && (SKIP_TYPES.has(type) || type === 'file' || type === 'radio' || type === 'checkbox')) {
@@ -908,8 +1198,12 @@
     return captured;
   }
 
-  root.__quickFillRun = function (profile) {
-    return fillDocument(document, profile);
+  root.__quickFillRun = function (profile, approvedOverrides) {
+    return fillDocument(document, profile, approvedOverrides);
+  };
+
+  root.__quickFillAnalyze = function (profile) {
+    return analyzeDocument(document, profile);
   };
 
   root.__quickFillScan = function (profile) {
@@ -921,8 +1215,12 @@
       normalizeProfile,
       getFieldSignals,
       matchFieldValue,
+      matchFieldWithConfidence,
+      analyzeDocument,
       fillDocument,
-      scanDocument
+      scanDocument,
+      querySelectorAllDeep,
+      isLegalOrConsent
     };
   }
 })(typeof window !== 'undefined' ? window : globalThis);

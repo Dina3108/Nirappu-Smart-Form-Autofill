@@ -1,14 +1,22 @@
 {
   "manifest_version": 3,
   "name": "Nirappu - Smart Form Autofill",
-  "version": "1.0.0",
-  "description": "Auto-fill forms across any website with your saved profiles in one click or shortcut.",
+  "version": "2.0.0",
+  "description": "Privacy-first personal application assistant: intelligent autofill, smart preview, document manager, application tracker, and encrypted local vault.",
   "permissions": [
     "storage",
     "unlimitedStorage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "sidePanel"
   ],
+  "host_permissions": [
+    "https://docs.google.com/*",
+    "https://drive.google.com/*"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
